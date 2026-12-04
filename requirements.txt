@@ -1,0 +1,8 @@
+# 장사온도 FastMCP 서버 — 2026-12-01에 이 조합으로 검증(검증결과_서버_mcp1.30.0.json)
+mcp==1.30.0
+pydantic==2.14.4
+uvicorn==0.55.0
+starlette==1.10.0
+sse-starlette==3.7.1
+anyio==4.16.0
+httpx==0.29.0
