@@ -26,7 +26,7 @@ from pydantic import (
     model_validator,
 )
 
-CONTRACT_VERSION = "2026-12-03.1"
+CONTRACT_VERSION = "2026-12-05.1"
 KST = timezone(timedelta(hours=9), "KST")
 log = logging.getLogger("bizpulse")
 
@@ -332,7 +332,7 @@ async def district_info(req: CommercialInfoRequest) -> CommercialDistrictInfo:
         status="success", data_mode="demo", data_source=DEMO_SOURCE, notice=DEMO_NOTICE,
         district_name="판교역 중심상업권역",
         foot_traffic_level="높음",
-        peak_hours="08:00~09:30, 11:40~13:30",
+        peak_hours="08:00-09:30, 11:40-13:30",
         main_demographic="30대 직장인 (비중 64%)",
         competitor_density="반경 300m 내 동종 8개소 (보통)",
         **echo,
@@ -378,7 +378,7 @@ _GENERAL = (("주력 상품 재고", "포장재", "결제 단말"), "오늘도 �
 _BAND_PREP = {
     "강함": "날씨 지수가 높은 날입니다({high} 이상). 첫 손님 전에 {first}, {second} 재고를 확인하고, "
             "모자라면 오전 중에 채울 수 있게 먼저 챙기세요.",
-    "보통": "날씨 지수가 보통인 날입니다({mid}~{below_high}). 평소 준비량을 유지하고, "
+    "보통": "날씨 지수가 보통인 날입니다({mid} 이상 {high} 미만). 평소 준비량을 유지하고, "
             "개점 전에 {first}, {second} 재고가 평소 수준인지 확인하세요.",
     "약함": "날씨 지수가 낮은 날입니다({mid} 미만). 추가 준비는 미루고, {first}, {second}는 남은 재고부터 쓰는 순서를 정하세요.",
 }

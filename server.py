@@ -21,6 +21,7 @@ import contextlib
 import importlib.util
 import logging
 import os
+import re
 import sys
 import time
 from importlib.metadata import version
@@ -46,7 +47,7 @@ from mcp.types import ToolAnnotations  # noqa: E402
 import bizpulse_tools as core  # noqa: E402
 
 SERVER_NAME = "BizPulse_Agent"
-SERVER_VERSION = "0.3.0"
+SERVER_VERSION = "0.4.0"
 SSE_PATH = "/sse"
 HTTP_PATH = "/mcp"
 log = logging.getLogger("bizpulse")
@@ -172,10 +173,28 @@ class BriefingCard(core._Model):
     tools_called: list[str] = Field(description="서버 안에서 실제로 실행한 조회의 이름(실행한 순서)")
 
 
-CardAddress = Annotated[str, Field(strict=True, json_schema_extra={"maxLength": 120},
-                                   description=core.ADDRESS_DESC + ". 아직 모르면 빈 문자열")]
-CardStoreType = Annotated[str, Field(strict=True, json_schema_extra={"maxLength": 30},
-                                     description=core.STORE_DESC + ". 아직 모르면 빈 문자열")]
+# 두 인자는 빠져도 되고 null이어도 된다(둘 다 「아직 모르는 값」으로 다룬다). 업종이 빠진 문장을 빌더의 에이전트
+# 카드로 돌리면 빌더 쪽 입력 검사에 store_type이 null로 들어간다(빈 문자열이 null로 바뀐 것인지 모델이 인자를 뺀 것인지는
+# 화면으로 구분되지 않는다). 인자가 「꼭 있어야 하는 문자열」이면 서버에 오기 전에 실행이 통째로 실패한다
+# (12-05 Playground: 「강남대로 390인데 오늘 장사 어때?」 → store_type … input_value=None 오류).
+CardAddress = Annotated[str | None, Field(strict=True, json_schema_extra={"maxLength": 120},
+                                          description=core.ADDRESS_DESC + ". 아직 모르면 빈 문자열")]
+CardStoreType = Annotated[str | None, Field(strict=True, json_schema_extra={"maxLength": 30},
+                                            description=core.STORE_DESC + ". 아직 모르면 빈 문자열")]
+
+# 되묻는 글의 끝 줄에 있는 빈칸 표시다(코덱스 엔진 brief()가 쓰는 글자 그대로). 사용자가 빈칸을 채우지 않고 그 줄을
+# 그대로 보내면 이 표시가 주소나 업종으로 넘어온다. 그대로 조회하면 「강남대로 390 · [업종]」 카드가 나오거나 엉뚱한
+# 장소를 찾는다(12-05 실자료에서 확인). 표시를 지워 「아직 모르는 값」으로 다루면 같은 되묻는 글이 다시 나간다.
+_BLANK_MARKS = ("[매장 주소]", "[업종]")
+
+
+def _without_blank_marks(value: str) -> str:
+    if not any(mark in value for mark in _BLANK_MARKS):
+        return value.strip()
+    for mark in _BLANK_MARKS:
+        value = value.replace(mark, " ")
+    return re.sub(r" {2,}", " ", value).strip()
+
 
 if _brief:
     @mcp.tool(
@@ -190,9 +209,9 @@ if _brief:
             "status가 partial이면 card_text의 안내 문장을 그대로 전하고 수치를 지어내지 않는다."
         ),
     )
-    async def get_morning_briefing_card(address: CardAddress, store_type: CardStoreType) -> BriefingCard:
+    async def get_morning_briefing_card(address: CardAddress = "", store_type: CardStoreType = "") -> BriefingCard:
         started = time.perf_counter()
-        address, store_type = address.strip(), store_type.strip()
+        address, store_type = _without_blank_marks(address or ""), _without_blank_marks(store_type or "")
         if address and store_type:
             # 둘 다 있으면 다른 도구와 같은 입력 검증을 먼저 한다(틀리면 한국어 안내가 담긴 오류).
             core.parse(core.CommercialInfoRequest, {"address": address, "store_type": store_type})

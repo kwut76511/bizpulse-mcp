@@ -50,10 +50,14 @@ async def brief(address, store_type, call_tool, *, demo=False, budget_s=4.5):
         return {"status": status, "card": card, "score": score, "trace": trace.copy()}
 
     if not address or not store_type:
-        if not address and not store_type:
-            return result("clarify", "사장님, 매장 주소와 운영하시는 업종을 알려주시겠어요?")
-        field = "매장 주소를" if not address else "운영하시는 업종을"
-        return result("clarify", f"사장님, {field} 알려주시겠어요?")
+        if address:
+            question = "사장님, 운영하시는 업종을 알려주시겠어요?"
+        elif store_type:
+            question = "사장님, 매장 주소를 알려주시겠어요?"
+        else:
+            question = "사장님, 브리핑을 받으려면 매장 주소와 업종이 필요해요."
+        template = f"{address or '[매장 주소]'} {store_type or '[업종]'}"
+        return result("clarify", f"{question} 아래 빈칸을 채워 주소와 업종을 한 문장으로 보내 주세요.\n{template}")
     deadline = time.monotonic() + min(4.5, max(0, budget_s))
 
     async def call(name, args):
@@ -144,7 +148,7 @@ async def brief(address, store_type, call_tool, *, demo=False, budget_s=4.5):
         f"{title} {'· 시연 ' if demo else '· '}장사온도 {score}도 (날씨 지수/100)",
         area_line,
         *weather_lines, f"준비 · {prep}", f"단골 문구 초안 · “{promo}”",
-        f"자료 · {source}", "카카오맵 확인 · 나에게 보내기 · 발주 알림 중 원하는 작업을 선택하세요.",
+        f"자료 · {source}",
     ))
     ready = result("ready", card, score)
     if not demo:

@@ -1,4 +1,4 @@
-# 장사온도 FastMCP 서버 배포용. 이 PC에는 Docker가 없어 빌드해 보지 못했다(미검증).
+# 장사온도 FastMCP 서버 배포용. Be My Agent Builder의 「Git 소스 빌드」에서 빌드된다(12-05 첫 릴리즈에서 확인).
 # 포트는 플랫폼이 주는 PORT 환경변수를 따른다(없으면 8000).
 FROM python:3.12-slim
 WORKDIR /app

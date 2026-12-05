@@ -114,7 +114,7 @@ def score_weather(temp_mean: float, pop_max: int, sky: int, wet_hours: int = 0) 
     else:
         temp = -15
     clear = {1: 10, 3: 5}.get(sky, 0)
-    basis = ["기상청 예보(07~21시)만으로 계산 · 기본 60", f"{why} {rain:+d}", f"평균 기온 {temp_mean:.1f}도 {temp:+d}",
+    basis = ["기상청 예보(07-21시)만으로 계산 · 기본 60", f"{why} {rain:+d}", f"평균 기온 {temp_mean:.1f}도 {temp:+d}",
              f"하늘 {SKY.get(sky, '흐림')} {clear:+d}"]
     return max(0, min(100, 60 + rain + temp + clear)), basis
 
@@ -135,9 +135,11 @@ def describe_impact(wet: dict[int, list[int]], temp_mean: float, pop_max: int) -
 
 
 def describe_wet_hours(wet: dict[int, list[int]]) -> str | None:
-    """강수 형태가 예보된 시각 → '18~21시 비'. 예보가 1시간 단위라 시각을 그대로 잇는다.
+    """강수 형태가 예보된 시각 → '18-21시 비'. 예보가 1시간 단위라 시각을 그대로 잇는다.
 
     하늘 상태는 하루 중 가장 많이 나온 값이라, 맑은 날 저녁에만 비가 오면 '맑음 · 비'가 되어 읽기 어려웠다(12-03 실제 예보).
+    사용자에게 보이는 글에는 물결표를 쓰지 않는다: 빌더의 웹 화면(Playground)이 답을 마크다운으로 그려서, 물결표 두 개
+    사이의 글자(「11~21시 비 · 기온 4~10도」의 가운데)에 취소선을 긋는다(12-05 Playground에서 확인). 범위는 붙임표로 쓴다.
     """
     if not wet:
         return None
@@ -151,8 +153,8 @@ def describe_wet_hours(wet: dict[int, list[int]]) -> str | None:
     if spans == [(OPEN_HOURS[0], OPEN_HOURS[-1])]:
         return f"종일 {kinds}"
     if len(spans) > 2:
-        return f"{spans[0][0]}~{spans[-1][1]}시 사이 가끔 {kinds}"
-    return " · ".join(f"{a}시" if a == b else f"{a}~{b}시" for a, b in spans) + f" {kinds}"
+        return f"{spans[0][0]}-{spans[-1][1]}시 사이 가끔 {kinds}"
+    return " · ".join(f"{a}시" if a == b else f"{a}-{b}시" for a, b in spans) + f" {kinds}"
 
 
 def summarise_forecast(data: dict, day) -> dict:
@@ -183,7 +185,8 @@ def summarise_forecast(data: dict, day) -> dict:
     low, high = (int(f"{v:.0f}") for v in (min(values["TMP"]), max(values["TMP"])))
     condition = " · ".join(filter(None, (
         SKY.get(sky, "흐림"), describe_wet_hours(wet),
-        f"기온 {low}도" if low == high else f"기온 {low}~{high}도", f"강수확률 최대 {pop_max}% (07~21시 예보)")))
+        # 영하가 섞이면 붙임표가 음수 부호와 겹치므로(-4-3도) 기온 범위는 말로 쓴다.
+        f"기온 {low}도" if low == high else f"기온 {low}도에서 {high}도", f"강수확률 최대 {pop_max}% (07-21시 예보)")))
     return {"weather_score": score, "score_basis": basis, "weather_condition": condition,
             "temperature": temp_mean, "precipitation_prob": pop_max,
             "impact_summary": describe_impact(wet, temp_mean, pop_max)}
@@ -269,10 +272,19 @@ class LiveSources:
             data = await self._get(KAKAO_URL, {"query": key, "size": 10},
                                    {"Authorization": f"KakaoAK {self._kakao_key}"})
             documents = [doc for doc in data.get("documents") or [] if isinstance(doc, dict)]
-            found = {}
+            # 같은 번호에 지상·지하 주소가 함께 검색되면(양화로 45 / 양화로 지하 45) 사용자가 말한 쪽 하나로 본다.
+            # 이렇게 하지 않으면 시·구까지 정확히 말한 주소도 「여러 곳」으로 되묻게 된다(12-05 실자료에서 확인).
+            wants_basement = "지하" in key
+            spots = {}
             for doc in documents:
                 if doc.get("address_type") in ("ROAD_ADDR", "REGION_ADDR") and doc.get("x") and doc.get("y"):
-                    found.setdefault(doc.get("address_name") or key, doc)
+                    name = doc.get("address_name") or key
+                    spot = " ".join(part for part in name.split() if part != "지하")
+                    kept = spots.get(spot)
+                    if kept is None or (("지하" in name.split()) == wants_basement
+                                        and ("지하" in kept[0].split()) != wants_basement):
+                        spots[spot] = (name, doc)
+            found = dict(spots.values())
             if not found:
                 similar = "" if documents else await self._similar_places(key)
                 hit = AddressProblem("address_not_found", (
